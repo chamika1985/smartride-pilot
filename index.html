@@ -1,0 +1,97 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#10243a">
+  <title>SmartRide Sri Lanka</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h2>🟢 SmartRide</h2>
+    <p>COMMUNITY COMMUTE</p>
+  </header>
+
+  <main>
+    <section class="hero">
+      <h1>Your route.<br><span>Shared.</span></h1>
+      <p>Find people travelling in the same direction. Share your journey and split the cost.</p>
+    </section>
+
+    <section class="card">
+      <h2>Welcome to SmartRide</h2>
+      <p>Choose how you want to travel.</p>
+      <button onclick="showForm('passenger')">Find a ride</button>
+      <button onclick="showForm('driver')">Offer a ride</button>
+    </section>
+
+    <section class="card" id="formArea">
+      <h2 id="formTitle">Get started</h2>
+      <form onsubmit="submitForm(event)">
+        <label>Your name</label>
+        <input id="name" required placeholder="Enter your name">
+
+        <label>Email address</label>
+        <input id="email" type="email" required placeholder="Enter your email">
+
+        <label>Starting location</label>
+        <input id="from" required placeholder="e.g. Nuwara Eliya">
+
+        <label>Destination</label>
+        <input id="to" required placeholder="e.g. Colombo">
+
+        <label>Travel date</label>
+        <input id="date" type="date" required>
+
+        <button type="submit">Submit request</button>
+      </form>
+      <p id="message"></p>
+    </section>
+  </main>
+
+  <footer>SmartRide Sri Lanka · Pilot V1</footer>
+
+  <script>
+    let selectedType = "passenger";
+
+    function showForm(type) {
+      selectedType = type;
+      document.getElementById("formTitle").textContent =
+        type === "driver" ? "Offer a ride" : "Find a ride";
+      document.getElementById("formArea").scrollIntoView({
+        behavior: "smooth"
+      });
+    }
+
+    function submitForm(event) {
+      event.preventDefault();
+
+      const record = {
+        type: selectedType,
+        name: document.getElementById("name").value,
+        email: document.getElementById("email").value,
+        from: document.getElementById("from").value,
+        to: document.getElementById("to").value,
+        date: document.getElementById("date").value
+      };
+
+      const records = JSON.parse(
+        localStorage.getItem("smartride_requests") || "[]"
+      );
+
+      records.push(record);
+      localStorage.setItem(
+        "smartride_requests",
+        JSON.stringify(records)
+      );
+
+      document.getElementById("message").textContent =
+        "Thank you! Your demo request has been saved on this device.";
+
+      event.target.reset();
+    }
+  </script>
+</body>
+</html>
