@@ -1,48 +1,198 @@
+
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
-    function isAdmin() {
-      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
-    }
-    function approved() {
-      return signedIn() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
+
+    // AUTHENTICATION HELPERS
+
+    function signedIn() {
+      return request.auth != null;
     }
 
+    function isAdmin() {
+      return signedIn() &&
+        exists(
+          /databases/$(database)/documents/admins/$(request.auth.uid)
+        );
+    }
+
+    function approved() {
+      return signedIn() &&
+        exists(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ) &&
+        get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.status == 'approved';
+    }
+
+    function validRideRequest(rideId, ownerUid) {
+      return exists(
+        /databases/$(database)/documents/rides/$(rideId)
+      ) &&
+      get(
+        /databases/$(database)/documents/rides/$(rideId)
+      ).data.ownerUid == ownerUid &&
+      get(
+        /databases/$(database)/documents/rides/$(rideId)
+      ).data.status == 'open' &&
+      get(
+        /databases/$(database)/documents/rides/$(rideId)
+      ).data.seatsAvailable > 0;
+    }
+
+    // ADMINISTRATORS
+
     match /admins/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
+      allow get: if signedIn() &&
+        request.auth.uid == uid;
+
       allow list, create, update, delete: if false;
     }
 
+    // USER PROFILES
+
     match /users/{uid} {
-      allow create: if signedIn() && request.auth.uid == uid
-        && request.resource.data.uid == uid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.role == 'member';
-      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+
+      allow create: if signedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.uid == uid &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.role == 'member';
+
+      allow get: if signedIn() &&
+        (request.auth.uid == uid || isAdmin());
+
       allow list: if isAdmin();
-      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']));
+
+      allow update: if isAdmin() ||
+        (
+          signedIn() &&
+          request.auth.uid == uid &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['name'])
+        );
+
       allow delete: if isAdmin();
     }
 
+    // RIDES
+
     match /rides/{rideId} {
+
       allow read: if approved() || isAdmin();
-      allow create: if approved()
-        && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.status == 'open';
-      allow update: if isAdmin() || (approved() && resource.data.ownerUid == request.auth.uid
-        && request.resource.data.ownerUid == resource.data.ownerUid);
-      allow delete: if isAdmin() || (approved() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if approved() &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.status == 'open' &&
+        request.resource.data.seatsAvailable >= 1 &&
+        request.resource.data.seatsAvailable <= 8;
+
+      // Ride owner can only decrement one seat when accepting
+      // a passenger request.
+
+      allow update: if isAdmin() ||
+        (
+          approved() &&
+          resource.data.ownerUid == request.auth.uid &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          resource.data.status == 'open' &&
+          resource.data.seatsAvailable > 0 &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys()
+            .hasOnly(['seatsAvailable', 'status']) &&
+          request.resource.data.seatsAvailable ==
+            resource.data.seatsAvailable - 1 &&
+          request.resource.data.status ==
+            (
+              request.resource.data.seatsAvailable == 0
+              ? 'full'
+              : 'open'
+            )
+        );
+
+      allow delete: if isAdmin() ||
+        (
+          approved() &&
+          resource.data.ownerUid == request.auth.uid
+        );
     }
 
+    // PASSENGER RIDE REQUESTS
+
     match /rideRequests/{requestId} {
-      allow create: if approved()
-        && request.resource.data.requesterUid == request.auth.uid
-        && request.resource.data.ownerUid == request.auth.uid;
-      allow read: if isAdmin() || (approved() && resource.data.requesterUid == request.auth.uid);
-      allow update, delete: if isAdmin() || (approved() && resource.data.requesterUid == request.auth.uid);
+
+      // PASSENGER CREATES REQUEST
+
+      allow create: if approved() &&
+        request.resource.data.requesterUid == request.auth.uid &&
+        request.resource.data.ownerUid != request.auth.uid &&
+        request.resource.data.status == 'pending' &&
+        validRideRequest(
+          request.resource.data.rideId,
+          request.resource.data.ownerUid
+        );
+
+      // PASSENGER AND DRIVER CAN VIEW THEIR REQUESTS
+
+      allow read: if isAdmin() ||
+        (
+          approved() &&
+          (
+            resource.data.requesterUid == request.auth.uid ||
+            resource.data.ownerUid == request.auth.uid
+          )
+        );
+
+      // DRIVER ACCEPTS OR REJECTS
+      // PASSENGER CAN ONLY CANCEL THEIR OWN PENDING REQUEST
+
+      allow update: if isAdmin() ||
+
+        (
+          approved() &&
+          resource.data.status == 'pending' &&
+          request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['status']) &&
+
+          (
+            // Passenger cancellation
+
+            (
+              resource.data.requesterUid == request.auth.uid &&
+              request.resource.data.status == 'cancelled'
+            )
+
+            ||
+
+            // Driver rejection
+
+            (
+              resource.data.ownerUid == request.auth.uid &&
+              request.resource.data.status == 'rejected'
+            )
+
+            ||
+
+            // Driver acceptance must atomically reduce
+            // the available seats on the corresponding ride.
+
+            (
+              resource.data.ownerUid == request.auth.uid &&
+              request.resource.data.status == 'accepted' &&
+
+              getAfter(
+                /databases/$(database)/documents/rides/$(resource.data.rideId)
+              ).data.seatsAvailable ==
+              get(
+                /databases/$(database)/documents/rides/$(resource.data.rideId)
+              ).data.seatsAvailable - 1
+            )
+          )
+        );
+
+      allow delete: if isAdmin();
     }
   }
 }
