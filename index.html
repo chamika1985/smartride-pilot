@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -13,85 +12,67 @@
     <h2>🟢 SmartRide</h2>
     <p>COMMUNITY COMMUTE</p>
   </header>
-
   <main>
     <section class="hero">
       <h1>Your route.<br><span>Shared.</span></h1>
       <p>Find people travelling in the same direction. Share your journey and split the cost.</p>
     </section>
 
-    <section class="card">
-      <h2>Welcome to SmartRide</h2>
-      <p>Choose how you want to travel.</p>
-      <button onclick="showForm('passenger')">Find a ride</button>
-      <button onclick="showForm('driver')">Offer a ride</button>
+    <section class="card" id="accountCard">
+      <h2>SmartRide account</h2>
+      <p id="authStatus">Register or sign in with your email address.</p>
+      <form id="registerForm">
+        <h3>Create account</h3>
+        <label>Full name</label><input id="regName" autocomplete="name" required>
+        <label>Email address</label><input id="regEmail" type="email" autocomplete="email" required>
+        <label>Password (minimum 6 characters)</label><input id="regPassword" type="password" minlength="6" autocomplete="new-password" required>
+        <button type="submit">Register</button>
+      </form>
+      <hr>
+      <form id="loginForm">
+        <h3>Sign in</h3>
+        <label>Email address</label><input id="loginEmail" type="email" autocomplete="email" required>
+        <label>Password</label><input id="loginPassword" type="password" autocomplete="current-password" required>
+        <button type="submit">Sign in</button>
+      </form>
+      <button id="logoutBtn" type="button" hidden>Sign out</button>
+      <p id="accountMessage" role="status"></p>
     </section>
 
-    <section class="card" id="formArea">
-      <h2 id="formTitle">Get started</h2>
-      <form onsubmit="submitForm(event)">
-        <label>Your name</label>
-        <input id="name" required placeholder="Enter your name">
-
-        <label>Email address</label>
-        <input id="email" type="email" required placeholder="Enter your email">
-
-        <label>Starting location</label>
-        <input id="from" required placeholder="e.g. Nuwara Eliya">
-
-        <label>Destination</label>
-        <input id="to" required placeholder="e.g. Colombo">
-
-        <label>Travel date</label>
-        <input id="date" type="date" required>
-
-        <button type="submit">Submit request</button>
+    <section class="card" id="rideCard">
+      <h2>Plan your journey</h2>
+      <p>Once your account is approved, you can offer a ride or request a seat.</p>
+      <form id="rideForm">
+        <label>Journey type</label>
+        <select id="rideType" required>
+          <option value="request">Find a ride (passenger)</option>
+          <option value="offer">Offer a ride (driver)</option>
+        </select>
+        <label>Starting location</label><input id="from" placeholder="e.g. Nuwara Eliya" required>
+        <label>Destination</label><input id="to" placeholder="e.g. Colombo" required>
+        <label>Travel date</label><input id="travelDate" type="date" required>
+        <div id="driverFields" hidden>
+          <label>Available seats</label><input id="seats" type="number" min="1" max="8" value="1">
+          <label>Contribution per passenger (LKR)</label><input id="contribution" type="number" min="0" step="50" placeholder="e.g. 1000">
+        </div>
+        <button type="submit">Submit journey</button>
       </form>
-      <p id="message"></p>
+      <p id="rideMessage" role="status"></p>
+    </section>
+
+    <section class="card" id="adminCard" hidden>
+      <h2>Administrator – pending users</h2>
+      <p>Only an administrator added securely in Firestore can see this section.</p>
+      <div id="pendingUsers">Loading…</div>
+    </section>
+
+    <section class="card">
+      <h2>Available rides</h2>
+      <button id="refreshRides" type="button">Refresh rides</button>
+      <div id="ridesList">Sign in with an approved account to view rides.</div>
     </section>
   </main>
-
-  <footer>SmartRide Sri Lanka · Pilot V1</footer>
-
-  <script>
-    let selectedType = "passenger";
-
-    function showForm(type) {
-      selectedType = type;
-      document.getElementById("formTitle").textContent =
-        type === "driver" ? "Offer a ride" : "Find a ride";
-      document.getElementById("formArea").scrollIntoView({
-        behavior: "smooth"
-      });
-    }
-
-    function submitForm(event) {
-      event.preventDefault();
-
-      const record = {
-        type: selectedType,
-        name: document.getElementById("name").value,
-        email: document.getElementById("email").value,
-        from: document.getElementById("from").value,
-        to: document.getElementById("to").value,
-        date: document.getElementById("date").value
-      };
-
-      const records = JSON.parse(
-        localStorage.getItem("smartride_requests") || "[]"
-      );
-
-      records.push(record);
-      localStorage.setItem(
-        "smartride_requests",
-        JSON.stringify(records)
-      );
-
-      document.getElementById("message").textContent =
-        "Thank you! Your demo request has been saved on this device.";
-
-      event.target.reset();
-    }
-  </script>
+  <footer>SmartRide Sri Lanka · Pilot V1.1</footer>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

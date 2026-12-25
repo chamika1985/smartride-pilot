@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function approved() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'member';
+      allow get: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']));
+      allow delete: if isAdmin();
+    }
+
+    match /rides/{rideId} {
+      allow read: if approved() || isAdmin();
+      allow create: if approved()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'open';
+      allow update: if isAdmin() || (approved() && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.ownerUid == resource.data.ownerUid);
+      allow delete: if isAdmin() || (approved() && resource.data.ownerUid == request.auth.uid);
+    }
+
+    match /rideRequests/{requestId} {
+      allow create: if approved()
+        && request.resource.data.requesterUid == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid;
+      allow read: if isAdmin() || (approved() && resource.data.requesterUid == request.auth.uid);
+      allow update, delete: if isAdmin() || (approved() && resource.data.requesterUid == request.auth.uid);
+    }
+  }
+}
